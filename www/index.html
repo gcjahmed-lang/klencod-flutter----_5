@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>توكتوك - Toktok</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.css" />
+<script src="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-messaging-compat.js"></script>
+<style>
+body{font-family:system-ui;background:#f3f4f6}
+.card{background:white;border-radius:16px;padding:14px;box-shadow:0 2px 10px rgba(0,0,0,.06);margin-bottom:12px}
+.btn{width:100%;padding:12px;border-radius:12px;font-weight:800;text-align:center}
+input,select{width:100%;padding:11px;border:1px solid #ddd;border-radius:12px;margin-bottom:8px}
+.chatbox{height:180px;overflow-y:auto;background:#f9fafb;padding:8px;border-radius:12px}
+.msg{padding:7px 10px;border-radius:12px;margin-bottom:6px;max-width:80%}
+.me{background:#dcfce7;margin-right:auto}
+.other{background:white;border:1px solid #eee}
+</style>
+</head>
+<body class="p-3 max-w-md mx-auto">
+
+<audio id="notifSound" preload="auto"><source src="https://www.soundjay.com/buttons/sounds/beep-07a.mp3" type="audio/mpeg"></audio>
+<audio id="notifSound2" preload="auto"><source src="https://www.soundjay.com/misc/sounds/bell-ringing-05.mp3" type="audio/mpeg"></audio>
+
+<h1 class="text-2xl font-black text-center mb-3">🛺 توكتوك <span class="text-green-600">Toktok</span></h1>
+
+<div class="flex gap-2 mb-3">
+<button onclick="showTab('passenger')" id="tabP" class="btn bg-green-600 text-white flex-1">راكب</button>
+<button onclick="showTab('driver')" id="tabD" class="btn bg-gray-200 flex-1">سواق</button>
+</div>
+
+<!-- الراكب -->
+<div id="passengerTab">
+  <div class="card">
+    <h2 class="font-bold mb-2">اطلب توكتوك</h2>
+    <input id="pName" placeholder="اسمك">
+    <input id="pPhone" placeholder="رقم تليفونك">
+    <input id="pFrom" placeholder="من فين؟">
+    <input id="pTo" placeholder="رايح فين؟">
+    <input id="pPrice" placeholder="السعر المقترح">
+    <button onclick="requestRide()" class="btn bg-green-600 text-white">اطلب دلوقتي 🛺</button>
+  </div>
+  <div id="offersCard" class="card" style="display:none"></div>
+  <div id="passengerDriverCard"></div>
+  <div id="liveTrackCard" class="card" style="display:none">
+    <div class="font-bold">السواق في الطريق إليك 🚀</div>
+    <div id="trackInfo" class="text-sm text-gray-500">جاري تحديد موقع السواق...</div>
+    <div id="map" style="height:280px;border-radius:12px;margin-top:8px"></div>
+  </div>
+  <div id="passengerChatCard" class="card" style="display:none">
+    <div class="font-bold mb-2">شات مع السواق 💬</div>
+    <div id="passengerChatBox" class="chatbox"></div>
+    <div class="flex gap-2 mt-2"><input id="passengerChatInput" placeholder="اكتب رسالة..."><button onclick="sendPassengerChat()" class="bg-green-600 text-white px-4 rounded-xl">ابعت</button></div>
+  </div>
+  <button id="arrivedBtn" onclick="passengerArrived()" class="btn bg-blue-600 text-white" style="display:none">وصلت بالسلامة ✅</button>
+  <button id="cancelRideBtn" onclick="cancelRide()" class="btn bg-red-500 text-white mt-2" style="display:none">الغاء الرحلة ❌</button>
+</div>
+
+<!-- السواق -->
+<div id="driverTab" style="display:none">
+  <div class="card">
+    <h2 class="font-bold mb-2">دخول السواق</h2>
+    <input id="dName" placeholder="اسمك">
+    <input id="dPhone" placeholder="رقم تليفونك">
+    <button onclick="loginDriver()" class="btn bg-black text-white">دخول كسواق</button>
+    <button onclick="enableNotif()" class="btn bg-yellow-400 mt-2">🔔 تفعيل صوت الإشعارات والشات</button>
+  </div>
+  <div id="driverRequests" class="card"><div class="font-bold">الطلبات الجديدة</div><div id="requestsList" class="text-sm text-gray-500">مفيش طلبات دلوقتي</div></div>
+  <div class="card">
+    <div id="driverRouteInfo" class="text-sm">لما تقبل رحلة هيظهرلك هنا المسار للراكب</div>
+    <div id="driverMap" style="height:300px;border-radius:12px;margin-top:8px"></div>
+  </div>
+  <div id="driverPassengerCard"></div>
+  <div id="driverChatCard" class="card" style="display:none">
+    <div class="font-bold mb-2">شات مع الراكب 💬</div>
+    <div id="driverChatBox" class="chatbox"></div>
+    <div class="flex gap-2 mt-2"><input id="driverChatInput" placeholder="اكتب رسالة..."><button onclick="sendDriverChat()" class="bg-green-600 text-white px-4 rounded-xl">ابعت</button></div>
+  </div>
+</div>
+
+<div id="toast" class="fixed bottom-4 right-4 left-4 text-center p-3 rounded-xl bg-black text-white font-bold" style="display:none"></div>
+<div id="confirmBox" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4" style="display:none"><div class="bg-white rounded-2xl p-5 w-full max-w-sm text-center"><div id="confirmEmoji" class="text-4xl mb-2"></div><div id="confirmTitle" class="font-black text-lg"></div><div id="confirmMsg" class="text-sm text-gray-500 mt-1"></div><div class="flex gap-2 mt-4"><button onclick="closeConfirm(false)" class="btn bg-gray-200 flex-1">لا</button><button onclick="closeConfirm(true)" class="btn bg-green-600 text-white flex-1">ايوه</button></div></div></div>
+
+<script>
+const firebaseConfig={apiKey:"AIzaSyB4xYkL8vX9ZQ2mN3pR5sT7uV8wX9yZ0",authDomain:"toktokgo-65af3.firebaseapp.com",projectId:"toktokgo-65af3",storageBucket:"toktokgo-65af3.appspot.com",messagingSenderId:"123456789",appId:"1:123456789:web:abc123"};
+firebase.initializeApp(firebaseConfig);
+const db=firebase.firestore();
+let messaging=null; try{messaging=firebase.messaging();}catch(e){}
+let currentRideId=null, driverPhone='', driverName='', currentChatRideId=null, driverActiveRideId=null, currentAcceptedRide=null;
+let map=null, driverMap=null, driverMarker=null, riderMarker=null, passengerRouteControl=null, driverRouteControl=null, lastDriverChatCount=0, lastPassengerChatCount=0, confirmCb=null;
+
+function showToast(t,type){var el=document.getElementById('toast');el.innerText=t;el.style.display='block';el.style.background=type=='success'?'#16a34a':'#111';setTimeout(()=>el.style.display='none',3000);}
+function showConfirm(title,msg,emoji,cb){document.getElementById('confirmTitle').innerText=title;document.getElementById('confirmMsg').innerText=msg;document.getElementById('confirmEmoji').innerText=emoji;confirmCb=cb;document.getElementById('confirmBox').style.display='flex';}
+function closeConfirm(ok){document.getElementById('confirmBox').style.display='none';if(ok&&confirmCb)confirmCb();}
+function showTab(t){document.getElementById('passengerTab').style.display=t=='passenger'?'block':'none';document.getElementById('driverTab').style.display=t=='driver'?'block':'none';document.getElementById('tabP').className='btn flex-1 '+(t=='passenger'?'bg-green-600 text-white':'bg-gray-200');document.getElementById('tabD').className='btn flex-1 '+(t=='driver'?'bg-black text-white':'bg-gray-200');if(t=='driver')initDriverMap();}
+
+function playNotifSound(){try{var a=document.getElementById('notifSound');a.currentTime=0;a.volume=1;a.play().catch(()=>{});var b=document.getElementById('notifSound2');if(b){b.currentTime=0;b.volume=1;setTimeout(()=>b.play().catch(()=>{}),300);}}catch(e){}if(navigator.vibrate)navigator.vibrate([500,200,500,200,500,200,500,200,1000]);}
+function playChatSound(){playNotifSound();setTimeout(playNotifSound,1200);setTimeout(playNotifSound,2400);}
+function enableNotif(){playNotifSound();showToast('تم تفعيل الصوت ✅','success');if(Notification&&Notification.permission!='granted')Notification.requestPermission();}
+
+function cleanupAfterRide(){
+  document.getElementById('driverChatCard').style.display='none';
+  document.getElementById('passengerChatCard').style.display='none';
+  document.getElementById('driverChatBox').innerHTML='';
+  document.getElementById('passengerChatBox').innerHTML='';
+  document.getElementById('driverPassengerCard').innerHTML='';
+  document.getElementById('driverRouteInfo').innerText='لما تقبل رحلة هيظهرلك هنا المسار للراكب';
+  if(driverMap&&driverRouteControl){try{driverMap.removeControl(driverRouteControl);}catch(e){}driverRouteControl=null;}
+  if(riderMarker&&driverMap){try{driverMap.removeLayer(riderMarker);}catch(e){}riderMarker=null;}
+  document.getElementById('liveTrackCard').style.display='none';
+  document.getElementById('passengerDriverCard').innerHTML='';
+  document.getElementById('offersCard').style.display='none';
+  document.getElementById('arrivedBtn').style.display='none';
+  document.getElementById('cancelRideBtn').style.display='none';
+  if(map&&driverMarker){try{map.removeLayer(driverMarker);}catch(e){}driverMarker=null;}
+  if(map&&passengerRouteControl){try{map.removeControl(passengerRouteControl);}catch(e){}passengerRouteControl=null;}
+  localStorage.removeItem('toktok_ride');localStorage.removeItem('toktok_chat');
+  currentChatRideId=null;driverActiveRideId=null;currentAcceptedRide=null;currentRideId=null;lastDriverChatCount=0;lastPassengerChatCount=0;
+}
+
+async function requestRide(){
+  var n=document.getElementById('pName').value, ph=document.getElementById('pPhone').value, f=document.getElementById('pFrom').value, t=document.getElementById('pTo').value, pr=document.getElementById('pPrice').value;
+  if(!n||!ph||!f||!t){showToast('اكمل كل البيانات');return;}
+  var ref=await db.collection('rides').add({name:n,phone:ph,from:f,to:t,price:pr||'',status:'pending',createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+  currentRideId=ref.id;localStorage.setItem('toktok_ride',ref.id);
+  showToast('تم ارسال طلبك، مستني سواق يقبل 🛺','success');
+  document.getElementById('cancelRideBtn').style.display='block';
+  listenMyRide(ref.id);
+}
+function listenMyRide(id){
+  db.collection('rides').doc(id).onSnapshot(doc=>{
+    if(!doc.exists)return;var r=doc.data();
+    if(r.status=='accepted'&&r.driverName){
+      document.getElementById('offersCard').style.display='block';
+      document.getElementById('offersCard').innerHTML='<div class="font-bold">السواق قبل طلبك ✅</div><div>'+r.driverName+' - '+r.driverPhone+'</div><button onclick="acceptOffer()" class="btn bg-green-600 text-white mt-2">تمام، السواق جاي</button>';
+      document.getElementById('passengerDriverCard').innerHTML='<div class="card"><b>السواق:</b> '+r.driverName+'<br><b>تليفونه:</b> '+r.driverPhone+'</div>';
+      document.getElementById('passengerChatCard').style.display='block';
+      document.getElementById('arrivedBtn').style.display='block';
+      currentChatRideId=id;listenPassengerChat(id);
+    }
+    if(r.status=='done'){cleanupAfterRide();showToast('تم إنهاء الرحلة - حمدالله على السلامة ✅','success');}
+    if(r.status=='cancelled'){cleanupAfterRide();showToast('الرحلة اتلغت');}
+  });
+}
+function acceptOffer(){document.getElementById('liveTrackCard').style.display='block';initMap();showToast('السواق في الطريق ليك');}
+async function cancelRide(){if(!currentRideId)return;await db.collection('rides').doc(currentRideId).update({status:'cancelled'});cleanupAfterRide();}
+async function passengerArrived(){
+  if(!currentRideId)return;
+  showConfirm('وصلت بالسلامة؟','متأكد إنك وصلت؟ هتنهي الرحلة','✅',async()=>{
+    await db.collection('rides').doc(currentRideId).update({status:'done',arrivedBy:'passenger'});
+    showToast('حمدالله على السلامة ✅','success');cleanupAfterRide();
+  });
+}
+function loginDriver(){
+  driverName=document.getElementById('dName').value;driverPhone=document.getElementById('dPhone').value;
+  if(!driverName||!driverPhone){showToast('اكتب اسمك ورقمك');return;}
+  showToast('اهلا بيك يا '+driverName,'success');listenRequests();
+}
+function listenRequests(){
+  db.collection('rides').where('status','==','pending').onSnapshot(snap=>{
+    if(snap.empty){document.getElementById('requestsList').innerHTML='مفيش طلبات دلوقتي';return;}
+    var h='';snap.forEach(d=>{var r=d.data();h+='<div class="border p-3 rounded-xl mb-2"><b>'+r.from+' ➜ '+r.to+'</b><br>'+r.name+' - '+r.price+' ج<br><button onclick="acceptRide(\''+d.id+'\')" class="btn bg-green-600 text-white mt-2">اقبل الرحلة</button></div>';});
+    document.getElementById('requestsList').innerHTML=h;playNotifSound();
+  });
+}
+async function acceptRide(id){
+  var doc=await db.collection('rides').doc(id).get();var r=doc.data();
+  await db.collection('rides').doc(id).update({status:'accepted',driverName:driverName,driverPhone:driverPhone});
+  driverActiveRideId=id;currentChatRideId=id;currentAcceptedRide=r;
+  document.getElementById('driverPassengerCard').innerHTML='<div class="card"><b>الراكب:</b> '+r.name+'<br><b>من:</b> '+r.from+'<br><b>إلى:</b> '+r.to+'<br><b>تليفونه:</b> '+r.phone+'<br><button onclick="finishRide(\''+id+'\',\''+r.phone+'\')" class="btn bg-blue-600 text-white mt-2">الراكب وصل 📍</button></div>';
+  document.getElementById('driverChatCard').style.display='block';
+  document.getElementById('driverRouteInfo').innerText='المسار للراكب: '+r.from+' ➜ '+r.to;
+  listenDriverChat(id);showToast('قبلت الرحلة، كلم الراكب 💬','success');
+}
+async function finishRide(rideId,passengerPhone){
+  showConfirm('الراكب وصل؟','الراكب وصل فعلا؟ هتنهي الرحلة وتحسب فلوسها','📍',async()=>{
+    await db.collection('rides').doc(rideId).update({status:'done',arrivedBy:'driver'});
+    cleanupAfterRide();showToast('تم إنهاء الرحلة - حمدالله على السلامة ✅','success');
+  });
+}
+function listenDriverChat(rideId){
+  db.collection('rides').doc(rideId).collection('chat').orderBy('time').onSnapshot(snap=>{
+    var h='';snap.forEach(d=>{var m=d.data();h+='<div class="msg '+(m.sender=='driver'?'me':'other')+'">'+m.text+'</div>';});
+    document.getElementById('driverChatBox').innerHTML=h;
+    if(snap.size>lastDriverChatCount&&lastDriverChatCount!=0)playChatSound();
+    lastDriverChatCount=snap.size;document.getElementById('driverChatBox').scrollTop=9999;
+  });
+}
+function listenPassengerChat(rideId){
+  db.collection('rides').doc(rideId).collection('chat').orderBy('time').onSnapshot(snap=>{
+    var h='';snap.forEach(d=>{var m=d.data();h+='<div class="msg '+(m.sender=='passenger'?'me':'other')+'">'+m.text+'</div>';});
+    document.getElementById('passengerChatBox').innerHTML=h;
+    if(snap.size>lastPassengerChatCount&&lastPassengerChatCount!=0)playChatSound();
+    lastPassengerChatCount=snap.size;document.getElementById('passengerChatBox').scrollTop=9999;
+  });
+}
+async function sendDriverChat(){var t=document.getElementById('driverChatInput').value;if(!t||!currentChatRideId)return;await db.collection('rides').doc(currentChatRideId).collection('chat').add({text:t,sender:'driver',time:firebase.firestore.FieldValue.serverTimestamp()});document.getElementById('driverChatInput').value='';}
+async function sendPassengerChat(){var t=document.getElementById('passengerChatInput').value;if(!t||!currentChatRideId)return;await db.collection('rides').doc(currentChatRideId).collection('chat').add({text:t,sender:'passenger',time:firebase.firestore.FieldValue.serverTimestamp()});document.getElementById('passengerChatInput').value='';}
+function initDriverMap(){if(driverMap)return;driverMap=L.map('driverMap').setView([27.178,31.185],13);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(driverMap);}
+function initMap(){if(map)return;map=L.map('map').setView([27.178,31.185],13);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);}
+</script>
+</body>
+</html>
